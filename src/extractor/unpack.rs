@@ -1,5 +1,8 @@
 use crate::atoms::goto_info::GotoInfo;
-use crate::extractor::b64_to_uint8_array::{b64_to_uint8_array, str_to_bigint, str_to_uint8_array_fast};
+use crate::extractor::b64_to_uint8_array::{
+    b64_to_uint8_array, str_to_bigint, str_to_uint8_array_fast,
+};
+pub(crate) use crate::sandbox::{V8_INIT, get_var, set_var};
 use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::{Aead, KeyInit},
@@ -10,9 +13,8 @@ use sha2::digest::DynDigest;
 use sha2::{Digest, Sha256};
 use std::str::FromStr;
 use std::sync::Once;
+use url::Url;
 use v8::{Context, ContextScope, HandleScope, Local, Object};
-
-static V8_INIT: Once = Once::new();
 
 pub fn unpack(goto_info: &GotoInfo) -> String {
     V8_INIT.call_once(|| {
@@ -35,16 +37,16 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
     let iv = b64_to_uint8_array(goto_info.data_chal[1][1].as_str().unwrap()).unwrap();
     let data = b64_to_uint8_array(goto_info.data_chal[1][2].as_str().unwrap()).unwrap();
 
-    let first_native_bigint = str_to_bigint(&first);
-    let second_native_bigint = str_to_bigint(&second);
-    let stop_point_bigint = str_to_bigint(&stop_point);
-
-    let first_native_bigint_str = first_native_bigint.to_string();
-    let second_native_bigint_str = second_native_bigint.to_string();
-    let stop_point_bigint_str = stop_point_bigint.to_string();
-
-    let processed = first_native_bigint.checked_add(&first_native_bigint).unwrap().modinv(&second_native_bigint);
-    let processed_str = processed.unwrap().to_string();
+    // let first_native_bigint = str_to_bigint(&first);
+    // let second_native_bigint = str_to_bigint(&second);
+    // let stop_point_bigint = str_to_bigint(&stop_point);
+    //
+    // let first_native_bigint_str = first_native_bigint.to_string();
+    // let second_native_bigint_str = second_native_bigint.to_string();
+    // let stop_point_bigint_str = stop_point_bigint.to_string();
+    //
+    // let processed = first_native_bigint.checked_add(&first_native_bigint).unwrap().modinv(&second_native_bigint);
+    // let processed_str = processed.unwrap().to_string();
 
     let global = context.global(scope);
     set_var(global, scope, "first", &first);
@@ -59,7 +61,6 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
     set_var(global, scope, "keyRaw", "");
     set_var(global, scope, "ivRaw", "");
     set_var(global, scope, "tmpKey", "");
-
 
     let source = v8::String::new(
         scope,
@@ -152,20 +153,17 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
     }
 
     let decrypted = decrypted.unwrap();
-    String::from_utf8(decrypted).unwrap()
-}
+    let mut found_goto = String::from_utf8(decrypted).unwrap();
+    let original = Url::try_from(
+        ("https://www.google.com".to_string() + goto_info.goto_link_original.as_str()).as_str(),
+    )
+    .unwrap();
+    for (key, val) in original.query_pairs() {
+        if key == "gsessionid" {
+            found_goto += ("&gsessionid=".to_string() + val.to_string().as_str()).as_str();
+            break;
+        }
+    }
 
-fn set_var(global: Local<Object>, scope: &mut ContextScope<HandleScope>, name: &str, value: &str) {
-    let input = v8::String::new(scope, value).unwrap();
-    let key = v8::String::new(scope, name).unwrap();
-
-    global.set(scope, key.into(), input.into());
-}
-
-fn get_var(global: Local<Object>, scope: &mut ContextScope<HandleScope>, name: &str) -> String {
-    let key = v8::String::new(scope, name).unwrap();
-
-    let result = global.get(scope, key.into()).unwrap();
-
-    result.to_rust_string_lossy(scope)
+    found_goto
 }
