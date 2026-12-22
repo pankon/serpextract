@@ -1,5 +1,5 @@
 use crate::atoms::goto_info::GotoInfo;
-use crate::extractor::b64_to_uint8_array::{b64_to_uint8_array, str_to_uint8_array_fast};
+use crate::extractor::b64_to_uint8_array::{b64_to_uint8_array, str_to_bigint, str_to_uint8_array_fast};
 use aes_gcm::{
     Aes256Gcm, Nonce,
     aead::{Aead, KeyInit},
@@ -31,20 +31,17 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
     // String input from Rust.
     let first = b64_to_uint8_array(goto_info.data_chal[0][2][0].as_str().unwrap()).unwrap();
     let second = b64_to_uint8_array(goto_info.data_chal[0][2][1].as_str().unwrap()).unwrap();
+    let stop_point = b64_to_uint8_array(goto_info.data_chal[0][2][2].as_str().unwrap()).unwrap();
     let iv = b64_to_uint8_array(goto_info.data_chal[1][1].as_str().unwrap()).unwrap();
     let data = b64_to_uint8_array(goto_info.data_chal[1][2].as_str().unwrap()).unwrap();
 
-    let first_slice = str_to_uint8_array_fast(&first);
-    let first_slice = first_slice.as_slice();
-    let second_slice = str_to_uint8_array_fast(&second);
-    let second_slice = second_slice.as_slice();
-    let first_native_bigint =
-        num_bigint::BigInt::from_bytes_be(num_bigint::Sign::Plus, first_slice);
-    let second_native_bigint =
-        num_bigint::BigInt::from_bytes_be(num_bigint::Sign::Plus, second_slice);
+    let first_native_bigint = str_to_bigint(&first);
+    let second_native_bigint = str_to_bigint(&second);
+    let stop_point_bigint = str_to_bigint(&stop_point);
 
     let first_native_bigint_str = first_native_bigint.to_string();
     let second_native_bigint_str = second_native_bigint.to_string();
+    let stop_point_bigint_str = stop_point_bigint.to_string();
 
     let processed = first_native_bigint.checked_add(&first_native_bigint).unwrap().modinv(&second_native_bigint);
     let processed_str = processed.unwrap().to_string();
@@ -54,6 +51,7 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
     set_var(global, scope, "second", &second);
     set_var(global, scope, "iv", &iv);
     set_var(global, scope, "data", &data);
+    set_var(global, scope, "stopPoint", &stop_point);
 
     // results
     set_var(global, scope, "firstBig", "");
@@ -91,9 +89,14 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
 
                 firstBig = oc(first);
                 secondBig = oc(second);
+                stopPoint = oc(stopPoint);
                 let ivArray = iv.split(",");
 
-                tmpKey = secondBig * secondBig % firstBig;
+                tmpKey = secondBig;
+                do {
+                    tmpKey = tmpKey * tmpKey % firstBig;
+                } while ((tmpKey & b.ma) !== stopPoint);
+
                 let h = tmpKey;
                 let m = [];
                 for (m = []; h > b.T;) { // T is 0

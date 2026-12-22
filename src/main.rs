@@ -54,11 +54,11 @@ async fn resolve(req: web::Json<SerpResolveInput>) -> impl Responder {
 
     let mut resolved = HashMap::new();
     for goto_struct in found_gotos {
-        info!("tmp: {}", unpack(&goto_struct));
+        let intermediate =  unpack(&goto_struct);
 
         resolved.insert(
             goto_struct.goto_link_original,
-            serde_json::to_string_pretty(&goto_struct.data_chal).unwrap(),
+            intermediate,
         );
     }
 

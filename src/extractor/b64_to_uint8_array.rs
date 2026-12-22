@@ -25,8 +25,11 @@ pub fn uint8_array_to_string_fast(vec: &Vec<u8>) -> String {
 }
 
 pub fn str_to_uint8_array_fast(data: &str) -> Vec<u8> {
-    data
-        .split(",")
-        .map(|a| u8::from_str(a).unwrap())
-        .collect()
+    data.split(",").map(|a| u8::from_str(a).unwrap()).collect()
+}
+
+pub fn str_to_bigint(data: &str) -> num_bigint::BigInt {
+    let data_array = str_to_uint8_array_fast(&data);
+    let data_array = data_array.as_slice();
+    num_bigint::BigInt::from_bytes_be(num_bigint::Sign::Plus, data_array)
 }
