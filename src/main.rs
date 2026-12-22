@@ -10,7 +10,10 @@ use crate::utils::setup_tracing::setup_tracing_with_level;
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, Responder, post, web};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use log::info;
 use tracing::metadata::LevelFilter;
+use crate::atoms::goto_info::GotoInfo;
+use crate::extractor::unpack::unpack;
 
 #[derive(Deserialize)]
 struct SerpResolveInput {
@@ -51,13 +54,27 @@ async fn resolve(req: web::Json<SerpResolveInput>) -> impl Responder {
 
     let mut resolved = HashMap::new();
     for goto_struct in found_gotos {
-        resolved.insert(goto_struct.goto_link_original, goto_struct.data_chal);
+        info!("tmp: {}", unpack(&goto_struct));
+
+        resolved.insert(
+            goto_struct.goto_link_original,
+            serde_json::to_string_pretty(&goto_struct.data_chal).unwrap(),
+        );
     }
 
     HttpResponse::Created().json(SerpResolveOutput {
         html: "".to_string(),
         proxy: iploop.connection_string(),
         resolved,
+    })
+}
+
+#[post("/goto_test")]
+async fn goto_test(req: web::Json<GotoInfo>) -> impl Responder {
+    HttpResponse::Created().json(SerpResolveOutput {
+        html: unpack(&req),
+        proxy: String::new(),
+        resolved: HashMap::new(),
     })
 }
 
