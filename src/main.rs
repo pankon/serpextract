@@ -1,12 +1,13 @@
 pub mod atoms;
 pub mod extractor;
 pub mod proxy;
+pub mod sandbox;
 pub mod utils;
 pub mod vector;
-pub mod sandbox;
 
 use crate::atoms::goto_info::GotoInfo;
 use crate::extractor::extract_basic_gotos::extract_basic_gotos;
+use crate::extractor::extract_injected_html::extract_injected_html;
 use crate::extractor::unpack::unpack;
 use crate::proxy::api::ProxyProvider;
 use crate::proxy::iploop::IpLoopProxy;
@@ -51,7 +52,15 @@ async fn resolve(req: web::Json<SerpResolveInput>) -> impl Responder {
     };
     let proxy_connection_string = iploop.connection_string();
 
-    let found_gotos = extract_basic_gotos(req.html.clone());
+    let rendered = extract_injected_html(req.html.clone());
+    if let Err(e) = rendered {
+        return HttpResponse::Created().json(SerpResolveOutputError {
+            error: format!("{}", e).to_string(),
+        });
+    }
+    let rendered = rendered.unwrap();
+
+    let found_gotos = extract_basic_gotos(&rendered);
     if let Err(e) = found_gotos {
         return HttpResponse::Created().json(SerpResolveOutputError {
             error: format!("{}", e).to_string(),
@@ -67,7 +76,10 @@ async fn resolve(req: web::Json<SerpResolveInput>) -> impl Responder {
     let mut to_await = Vec::new();
     let mut intermediate_vec = Vec::new();
     for goto_struct in &found_gotos {
-        let intermediate = unpack(&goto_struct);
+        let intermediate = match &goto_struct.data_chal {
+            Some(_) => unpack(&goto_struct),
+            None => goto_struct.goto_link_original.clone(),
+        };
         intermediate_vec.push(intermediate.clone());
         let out = goto_resolver.resolve_goto(intermediate.clone());
         to_await.push(out);

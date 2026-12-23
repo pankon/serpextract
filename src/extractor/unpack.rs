@@ -1,7 +1,4 @@
 use crate::atoms::goto_info::GotoInfo;
-use crate::extractor::b64_to_uint8_array::{
-    b64_to_uint8_array, str_to_bigint, str_to_uint8_array_fast,
-};
 pub(crate) use crate::sandbox::{V8_INIT, get_var, set_var};
 use aes_gcm::{
     Aes256Gcm, Nonce,
@@ -15,6 +12,7 @@ use std::str::FromStr;
 use std::sync::Once;
 use url::Url;
 use v8::{Context, ContextScope, HandleScope, Local, Object};
+use crate::utils::b64_to_uint8_array::{b64_to_uint8_array, str_to_uint8_array_fast};
 
 pub fn unpack(goto_info: &GotoInfo) -> String {
     V8_INIT.call_once(|| {
@@ -30,12 +28,14 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
     let context = v8::Context::new(scope, Default::default());
     let scope = &mut v8::ContextScope::new(scope, context);
 
+    let data_chal = goto_info.data_chal.clone().unwrap();
+
     // String input from Rust.
-    let first = b64_to_uint8_array(goto_info.data_chal[0][2][0].as_str().unwrap()).unwrap();
-    let second = b64_to_uint8_array(goto_info.data_chal[0][2][1].as_str().unwrap()).unwrap();
-    let stop_point = b64_to_uint8_array(goto_info.data_chal[0][2][2].as_str().unwrap()).unwrap();
-    let iv = b64_to_uint8_array(goto_info.data_chal[1][1].as_str().unwrap()).unwrap();
-    let data = b64_to_uint8_array(goto_info.data_chal[1][2].as_str().unwrap()).unwrap();
+    let first = b64_to_uint8_array(data_chal[0][2][0].as_str().unwrap()).unwrap();
+    let second = b64_to_uint8_array(data_chal[0][2][1].as_str().unwrap()).unwrap();
+    let stop_point = b64_to_uint8_array(data_chal[0][2][2].as_str().unwrap()).unwrap();
+    let iv = b64_to_uint8_array(data_chal[1][1].as_str().unwrap()).unwrap();
+    let data = b64_to_uint8_array(data_chal[1][2].as_str().unwrap()).unwrap();
 
     // let first_native_bigint = str_to_bigint(&first);
     // let second_native_bigint = str_to_bigint(&second);

@@ -5,5 +5,5 @@ use std::collections::HashMap;
 #[derive(Serialize, Deserialize, Debug)]
 pub struct GotoInfo {
     pub goto_link_original: String,
-    pub data_chal: Vec<Vec<Value>>,
+    pub data_chal: Option<Vec<Vec<Value>>>,
 }

@@ -1,5 +1,4 @@
-jq -n --rawfile html /home/pankon/Documents/iploop/notes/sample_dec_22_4.html \
-  '{html:$html, proxy_provider: "iploop"}' > /tmp/it2.json
+jq -n --rawfile html /home/pankon/Documents/iploop/notes/sample_dec_22_4.html '{html: $html}' > /tmp/it3.json
+python3 make_wrk_post.py /tmp/it3.json > /tmp/wrk.lua
 
-wrk -t 4 -c 100 -d 20s 'http://127.0.0.1:8337/resolve'   -H 'Content-Type: application/json' \
-  --body-file /tmp/it2.json
+wrk -t32 -c100 -d30s -s /tmp/wrk.lua http://localhost:8337/resolve

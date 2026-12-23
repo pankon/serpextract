@@ -9,6 +9,7 @@ iv></div><div class="beDQP"><div class="DU0NJ SPKFmc x3SdXd sDPIC"></div></div><
 
  */
 
+// should I just wait 3s?
 pub fn extract_extra_goto_redirect(html: String) -> Result<Option<String>, Box<dyn Error>> {
     let fragment = scraper::Html::parse_document(&html);
 
@@ -16,21 +17,33 @@ pub fn extract_extra_goto_redirect(html: String) -> Result<Option<String>, Box<d
     for element in fragment.select(&script_selector) {
         let text = element.text().collect::<Vec<_>>().join("\n");
         if text.contains("redirectUrl=") {
-            if let Some(challenge_str) = find_substr_quoted_simple(&text, "challengeStr=") {
-                let result = unpack_from_challenge(challenge_str.to_string());
+            if let Some(challenge_str) = find_substr_quoted_simple(&text, "challengeString=")
+                && challenge_str.string != ""
+                && let Some(goto) = find_substr_quoted_simple(&text, "redirectUrl=")
+                && goto.string != ""
+            {
+                let result = unpack_from_challenge(
+                    challenge_str.string.to_string(),
+                    goto.string.to_string(),
+                );
                 if result != "" {
                     return Ok(Some(result.to_string()));
                 }
             }
 
-            if let Some(goto) = find_substr_quoted_simple(&text, "redirectUrl=") {
-                if goto != "" {
-                    let mut goto = goto.replace("\\x3d", "=");
-                    goto += "&sg_hc=1";
-                    goto += "&zx=3314";
-                    return Ok(Some(goto.to_string()));
-                }
-            }
+            // based on following the flow, this just simply redirects, and the next hop should have a challegeString
+            // but maybe not??
+            // no, this goto is tied with the POW.
+            // if let Some(goto) = find_substr_quoted_simple(&text, "redirectUrl=") {
+            //     if goto.string != "" {
+            //         let mut goto = goto.string.replace("\\x3d", "=");
+            //         // the following are only added when eid is not ""
+            //         goto += "&pows=0";
+            //         goto += "&powl=3314";
+            //         // info!("inferred new goto: {}", goto);
+            //         return Ok(Some(goto.to_string()));
+            //     }
+            // }
         }
     }
 

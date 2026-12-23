@@ -33,3 +33,11 @@ pub fn str_to_bigint(data: &str) -> num_bigint::BigInt {
     let data_array = data_array.as_slice();
     num_bigint::BigInt::from_bytes_be(num_bigint::Sign::Plus, data_array)
 }
+
+pub fn hex_str_to_uint8_vec(hex_str: &String) -> Option<Vec<u8>> {
+    if let Ok(val) = hex::decode(hex_str) {
+        return Some(val);
+    }
+
+    None
+}

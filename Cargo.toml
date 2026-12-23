@@ -22,3 +22,5 @@ wreq-util = { version = "0.2.1" }
 futures = "0.3.34"
 short-uuid = "0.2.1"
 url = "2.5.9"
+hex = "0.4.3"
+tokio = "1.55.0"

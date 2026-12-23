@@ -3,6 +3,8 @@ use v8::{ContextScope, HandleScope, Local, Object};
 
 pub static V8_INIT: Once = Once::new();
 
+
+
 pub fn set_var(global: Local<Object>, scope: &mut ContextScope<HandleScope>, name: &str, value: &str) {
     let input = v8::String::new(scope, value).unwrap();
     let key = v8::String::new(scope, name).unwrap();
