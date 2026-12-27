@@ -23,6 +23,7 @@ use tracing::metadata::LevelFilter;
 struct SerpResolveInput {
     html: String,
     proxy_provider: Option<String>,
+    cookies: HashMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -69,9 +70,7 @@ async fn resolve(req: web::Json<SerpResolveInput>) -> impl Responder {
     let found_gotos = found_gotos.unwrap();
 
     let mut resolved = HashMap::new();
-    let goto_resolver = GotoResolver::new(iploop);
-
-    let result = goto_resolver.get_my_ip().await;
+    let goto_resolver = GotoResolver::new(iploop, req.cookies.clone());
 
     let mut to_await = Vec::new();
     let mut intermediate_vec = Vec::new();

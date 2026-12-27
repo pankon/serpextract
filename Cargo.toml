@@ -17,8 +17,8 @@ aes-gcm = "0.11.1"
 aead = "0.6.1"
 sha2 = "0.11.3"
 num-bigint = "0.5.1"
-wreq = { version = "0.16.5", features = ["json", "gzip", "brotli"] }
-wreq-util = { version = "0.2.1" }
+wreq = { version = "*", features = ["json", "gzip", "brotli"] }
+wreq-util = { version = "*" }
 futures = "0.3.34"
 short-uuid = "0.2.1"
 url = "2.5.9"

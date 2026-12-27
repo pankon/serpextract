@@ -10,6 +10,12 @@ use tracing_subscriber::filter::LevelFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use walkdir::WalkDir;
+use weedle::{
+    Definition,
+    interface::InterfaceMember,
+    mixin::MixinMember,
+    types::{IntegerType, NonAnyType, SingleType, Type},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Field {
@@ -127,66 +133,193 @@ fn convert_directory(input_dir: &Path) -> Result<String, String> {
     program.resolve_includes()?;
     Ok(program.generate_rust())
 }
-
 fn parse_one_file(path: &Path, source: &str) -> Result<FileModel, String> {
-    // Validate each file with weedle before extracting the supported subset.
-    weedle::parse(source).map_err(|e| format!("{}: invalid WebIDL: {e:?}", path.display()))?;
-
-    // Remove comments so comment text cannot be mistaken for declarations.
-    let line_comments = Regex::new(r"(?m)//[^\n]*").unwrap();
-    let source = line_comments.replace_all(source, "");
-    let block_comments = Regex::new(r"(?s)/\*.*?\*/").unwrap();
-    let source = block_comments.replace_all(&source, "");
-
-    let declaration_re = Regex::new(
-        r"(?s)(?:\[[^\]]*\]\s*)?interface\s+(?:(mixin)\s+)?([A-Za-z_]\w*)\s*\{(.*?)\}\s*;",
-    )
-    .unwrap();
-
-    let attribute_re = Regex::new(
-        r"(?s)(?:\[[^\]]*\]\s*)?(?:readonly\s+)?attribute\s+([A-Za-z_][\w ]*?)\s+([A-Za-z_]\w*)\s*;",
-    )
-        .unwrap();
-
-    let includes_re = Regex::new(r"\b([A-Za-z_]\w*)\s+includes\s+([A-Za-z_]\w*)\s*;").unwrap();
+    let definitions =
+        weedle::parse(source).map_err(|e| format!("{}: invalid WebIDL: {e}", path.display()))?;
 
     let mut model = FileModel::default();
 
-    for capture in declaration_re.captures_iter(&source) {
-        let is_mixin = capture.get(1).is_some();
-        let name = capture[2].to_owned();
-        let body = &capture[3];
-        let fields = parse_attributes(body, &attribute_re, path)?;
+    for definition in definitions {
+        match definition {
+            Definition::Interface(interface) => {
+                let name = interface.identifier.0.to_owned();
+                let fields = parse_interface_members(&interface.members.body, path)?;
 
-        if is_mixin {
-            model.mixins.push((
-                name,
-                Mixin {
-                    fields,
-                    defined_in: vec![path.to_path_buf()],
-                },
-            ));
-        } else {
-            model.interfaces.push((
-                name,
-                Interface {
-                    fields,
-                    includes: Vec::new(),
-                    defined_in: vec![path.to_path_buf()],
-                },
-            ));
+                model.interfaces.push((
+                    name,
+                    Interface {
+                        fields,
+                        includes: Vec::new(),
+                        defined_in: vec![path.to_path_buf()],
+                    },
+                ));
+            }
+
+            Definition::PartialInterface(interface) => {
+                let name = interface.identifier.0.to_owned();
+                let fields = parse_interface_members(&interface.members.body, path)?;
+
+                model.interfaces.push((
+                    name,
+                    Interface {
+                        fields,
+                        includes: Vec::new(),
+                        defined_in: vec![path.to_path_buf()],
+                    },
+                ));
+            }
+
+            Definition::InterfaceMixin(mixin) => {
+                let name = mixin.identifier.0.to_owned();
+                let fields = parse_mixin_members(&mixin.members.body, path)?;
+
+                model.mixins.push((
+                    name,
+                    Mixin {
+                        fields,
+                        defined_in: vec![path.to_path_buf()],
+                    },
+                ));
+            }
+
+            Definition::PartialInterfaceMixin(mixin) => {
+                let name = mixin.identifier.0.to_owned();
+                let fields = parse_mixin_members(&mixin.members.body, path)?;
+
+                model.mixins.push((
+                    name,
+                    Mixin {
+                        fields,
+                        defined_in: vec![path.to_path_buf()],
+                    },
+                ));
+            }
+
+            Definition::IncludesStatement(statement) => {
+                model.includes.push((
+                    statement.lhs_identifier.0.to_owned(),
+                    statement.rhs_identifier.0.to_owned(),
+                    PathBuf::from(path),
+                ));
+            }
+
+            // Other top-level WebIDL forms aren't part of this generator yet.
+            _ => {}
         }
     }
 
-    for capture in includes_re.captures_iter(&source) {
-        model.includes.push((
-            capture[1].to_owned(),
-            capture[2].to_owned(),
-            path.to_path_buf(),
-        ));
+    Ok(model)
+}
+
+fn parse_interface_members(
+    members: &[InterfaceMember<'_>],
+    path: &Path,
+) -> Result<Vec<Field>, String> {
+    let mut fields = Vec::new();
+
+    for member in members {
+        if let InterfaceMember::Attribute(attribute) = member {
+            let name = to_snake_case(attribute.identifier.0);
+            let rust_type = rust_type_from_ast(&attribute.type_.type_).map_err(|e| {
+                format!(
+                    "{}: attribute `{}`: {e}",
+                    path.display(),
+                    attribute.identifier.0
+                )
+            });
+            if let Ok(rust_type) = rust_type {
+                add_field(&mut fields, Field { name, rust_type }, path)?;
+            }
+        }
     }
 
-    Ok(model)
+    Ok(fields)
+}
+
+fn parse_mixin_members(members: &[MixinMember<'_>], path: &Path) -> Result<Vec<Field>, String> {
+    let mut fields = Vec::new();
+
+    for member in members {
+        if let MixinMember::Attribute(attribute) = member {
+            let name = to_snake_case(attribute.identifier.0);
+            let rust_type = rust_type_from_ast(&attribute.type_.type_).map_err(|e| {
+                format!(
+                    "{}: mixin attribute `{}`: {e}",
+                    path.display(),
+                    attribute.identifier.0
+                )
+            });
+
+            if let Ok(rust_type) = rust_type {
+                add_field(&mut fields, Field { name, rust_type }, path)?;
+            }
+        }
+    }
+
+    Ok(fields)
+}
+
+fn rust_type_from_ast(ty: &Type<'_>) -> Result<String, String> {
+    match ty {
+        Type::Single(SingleType::NonAny(non_any)) => match non_any {
+            NonAnyType::DOMString(_) | NonAnyType::USVString(_) | NonAnyType::ByteString(_) => {
+                Ok("String".to_owned())
+            }
+
+            NonAnyType::Boolean(_) => Ok("bool".to_owned()),
+
+            NonAnyType::Integer(integer) => Ok(match integer.type_ {
+                IntegerType::Short(short) => {
+                    if short.unsigned.is_some() {
+                        "u16"
+                    } else {
+                        "i16"
+                    }
+                }
+                IntegerType::Long(long) => {
+                    if long.unsigned.is_some() {
+                        "u32"
+                    } else {
+                        "i32"
+                    }
+                }
+                IntegerType::LongLong(long_long) => {
+                    if long_long.unsigned.is_some() {
+                        "u64"
+                    } else {
+                        "i64"
+                    }
+                }
+            }
+            .to_owned()),
+
+            // Named WebIDL interfaces/types become Rust type names.
+            NonAnyType::Identifier(identifier) => {
+                let name = identifier.type_.0;
+                Ok(name.to_owned())
+            }
+
+            NonAnyType::FloatingPoint(identifier) => Ok("f64".to_string()),
+
+            NonAnyType::FrozenArrayType(identifier) => {
+                let inner_type = rust_type_from_ast(&identifier.type_.generics.body.type_);
+                match inner_type {
+                    Ok(inner_type) => Ok(format!("Vec<{}>", inner_type)),
+                    Err(e) => Err("could not resolve Frozenrray".into()),
+                }
+            }
+
+            NonAnyType::Promise(_) => Err("promise is unsupported".into()),
+
+            other => Err(format!(
+                "unsupported WebIDL type in this generator: {other:?}"
+            )),
+        },
+
+        other => Err(format!(
+            "unsupported WebIDL type in this generator: {other:?}"
+        )),
+    }
 }
 
 fn parse_attributes(body: &str, attribute_re: &Regex, path: &Path) -> Result<Vec<Field>, String> {
@@ -195,13 +328,7 @@ fn parse_attributes(body: &str, attribute_re: &Regex, path: &Path) -> Result<Vec
     for capture in attribute_re.captures_iter(body) {
         let webidl_type = capture[1].trim();
         let name = to_snake_case(&capture[2]);
-        let rust_type = rust_type(webidl_type).ok_or_else(|| {
-            format!(
-                "{}: unsupported attribute type `{webidl_type}` on `{}`",
-                path.display(),
-                &capture[2]
-            )
-        })?;
+        let rust_type = rust_type(webidl_type).unwrap();
 
         add_field(&mut fields, Field { name, rust_type }, path)?;
     }
@@ -305,7 +432,7 @@ impl Program {
         let mut output = String::from("// Generated from WebIDL. Do not edit.\n\n");
 
         for (name, interface) in &self.interfaces {
-            output.push_str("#[derive(Debug, Clone, Default)]\n");
+            output.push_str("#[derive(Debug, Clone, Default, Serialize, Deserialize)]\n");
             output.push_str(&format!("pub struct {name} {{\n"));
 
             for field in &interface.fields {
@@ -353,7 +480,7 @@ fn rust_type(webidl_type: &str) -> Option<String> {
         "unsigned long long" => "u64",
         "float" => "f32",
         "double" | "unrestricted double" => "f64",
-        _ => return None,
+        _ => webidl_type, // default to type, probably this will be resolved anyway
     };
 
     Some(ty.to_owned())

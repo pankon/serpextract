@@ -19,3 +19,10 @@ pub fn get_var(global: Local<Object>, scope: &mut ContextScope<HandleScope>, nam
 
     result.to_rust_string_lossy(scope)
 }
+
+pub fn exec_in_scope_no_ret(scope: &mut ContextScope<HandleScope>, source: &str) {
+    let source = v8::String::new(scope, source).unwrap();
+
+    let script = v8::Script::compile(scope, source, None).unwrap();
+    script.run(scope);
+}

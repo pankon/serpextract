@@ -1,6 +1,6 @@
 use crate::atoms::goto_info::GotoInfo;
 use crate::extractor::unpack::V8_INIT;
-use crate::sandbox::{get_var, set_var};
+use crate::sandbox::{exec_in_scope_no_ret, get_var, set_var};
 use crate::utils::b64_to_uint8_array::{
     b64_to_uint8_array, hex_str_to_uint8_vec, str_to_uint8_array_fast, uint8_array_to_string_fast,
 };
@@ -27,6 +27,8 @@ pub fn unpack_from_challenge(challenge_str: String, redirect_link: String) -> St
         v8::V8::initialize();
     });
 
+    info!("finding interstitial for {challenge_str}");
+
     let isolate = &mut v8::Isolate::new(Default::default());
 
     let scope = std::pin::pin!(v8::HandleScope::new(isolate));
@@ -46,7 +48,7 @@ pub fn unpack_from_challenge(challenge_str: String, redirect_link: String) -> St
     set_var(global, scope, "targetHashArray", "");
     set_var(global, scope, "areArraysEqual", "");
     // start time
-    let source = v8::String::new(
+    exec_in_scope_no_ret(
         scope,
         r#"
         var kc;
@@ -127,11 +129,7 @@ pub fn unpack_from_challenge(challenge_str: String, redirect_link: String) -> St
         return tmp;
     }
  "#,
-    )
-    .unwrap();
-
-    let script = v8::Script::compile(scope, source, None).unwrap();
-    script.run(scope);
+    );
 
     let source = v8::String::new(
         scope,
@@ -155,7 +153,8 @@ pub fn unpack_from_challenge(challenge_str: String, redirect_link: String) -> St
     let break_script = std::pin::pin!(v8::Script::compile(scope, source, None).unwrap());
 
     let start = Instant::now();
-    loop {
+    let mut was_success = false;
+    for i in 0..100 {
         loop_script.run(scope);
 
         let input = get_var(global, scope, "input");
@@ -175,13 +174,17 @@ pub fn unpack_from_challenge(challenge_str: String, redirect_link: String) -> St
         break_script.run(scope);
 
         if special_array_new == target_hash_array {
+            was_success = true;
             break;
         }
     }
 
+    if !was_success {
+        return String::new();
+    }
+
     let elapsed_ms = start.elapsed().as_millis() + 9;
     let tmp_key = get_var(global, scope, "tmpKey");
-    info!("hi");
     // let key_raw = get_var(global, scope, "keyRaw");
     //
     // let segs: Vec<String> = challenge_str
@@ -206,10 +209,7 @@ pub fn unpack_from_challenge(challenge_str: String, redirect_link: String) -> St
     //     let mod_out = clone.mul(&seed);
     //     seed = mod_out;
     // }
-
-    "https://www.google.com".to_string()
-        + redirect_link.as_str()
-        + format!("&pows={}&powl={}", tmp_key, elapsed_ms).as_str()
+    redirect_link + format!("&pows={}&powl={}", tmp_key, elapsed_ms).as_str()
 }
 
 #[cfg(test)]

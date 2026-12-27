@@ -12,6 +12,7 @@ use std::str::FromStr;
 use std::sync::Once;
 use url::Url;
 use v8::{Context, ContextScope, HandleScope, Local, Object};
+use crate::sandbox::exec_in_scope_no_ret;
 use crate::utils::b64_to_uint8_array::{b64_to_uint8_array, str_to_uint8_array_fast};
 
 pub fn unpack(goto_info: &GotoInfo) -> String {
@@ -62,7 +63,7 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
     set_var(global, scope, "ivRaw", "");
     set_var(global, scope, "tmpKey", "");
 
-    let source = v8::String::new(
+    exec_in_scope_no_ret(
         scope,
         r#"
                 var kc;
@@ -119,11 +120,8 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
                 secondBig = secondBig.toString();
                 tmpKey = tmpKey.toString();
             "#,
-    )
-    .unwrap();
+    );
 
-    let script = v8::Script::compile(scope, source, None).unwrap();
-    script.run(scope);
     let key_raw = get_var(global, scope, "keyRaw");
 
     let iv_raw = get_var(global, scope, "ivRaw");
@@ -154,16 +152,16 @@ pub fn unpack(goto_info: &GotoInfo) -> String {
 
     let decrypted = decrypted.unwrap();
     let mut found_goto = String::from_utf8(decrypted).unwrap();
-    let original = Url::try_from(
-        ("https://www.google.com".to_string() + goto_info.goto_link_original.as_str()).as_str(),
-    )
-    .unwrap();
-    for (key, val) in original.query_pairs() {
-        if key == "gsessionid" {
-            found_goto += ("&gsessionid=".to_string() + val.to_string().as_str()).as_str();
-            break;
-        }
-    }
+    // let original = Url::try_from(
+    //     ("https://www.google.com".to_string() + goto_info.goto_link_original.as_str()).as_str(),
+    // )
+    // .unwrap();
+    // for (key, val) in original.query_pairs() {
+    //     if key == "gsessionid" {
+    //         found_goto += ("&gsessionid=".to_string() + val.to_string().as_str()).as_str();
+    //         break;
+    //     }
+    // }
 
     found_goto
 }
