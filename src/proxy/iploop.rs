@@ -1,7 +1,7 @@
-use crate::proxy::api::ProxyProvider;
+use crate::proxy::api::{ProxyPool, ProxyProvider};
 use short_uuid::short;
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct IpLoopProxy {
     pub country: Option<String>,
     pub state: Option<String>,
@@ -65,5 +65,14 @@ impl ProxyProvider for IpLoopProxy {
 
     fn password(&self) -> String {
         self.password.to_string()
+    }
+}
+
+impl ProxyPool for IpLoopProxy {
+    fn get_proxy(&self) -> Box<dyn ProxyProvider> {
+        // just gen a session
+        let mut copy = self.clone();
+        copy.session_id = Some(short!().to_string());
+        Box::new(copy)
     }
 }
