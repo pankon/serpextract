@@ -92,6 +92,13 @@ where
         }
     }
 
+    pub async fn get(&mut self, url: String) -> Result<Response, Box<dyn Error>> {
+        match self.request(Method::GET, url.clone()) {
+            Some(req) => self.execute(req.build()?).await,
+            None => Err(format!("could not construct request: {}", url).into()),
+        }
+    }
+
     pub fn update_state(&mut self, state: T) -> T {
         self.state = state;
         self.state.clone()

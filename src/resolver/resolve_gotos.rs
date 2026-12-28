@@ -31,16 +31,6 @@ impl GotoResolver {
         Self { proxy, cookies }
     }
 
-    pub async fn get_my_ip(&self) -> Result<String, Box<dyn Error>> {
-        let client = self.flip_session();
-        let resp = client.get("https://ipv4.wtfismyip.com/json").send().await?;
-
-        let value: Value = resp.json().await?;
-        info!("{:?}", value);
-
-        Ok(String::new())
-    }
-
     pub async fn resolve_goto(&self, goto: String) -> Result<(String, u32), Box<dyn Error>> {
         let mut client = self.flip_session();
         let mut url = "https://www.google.com".to_string() + goto.as_str();

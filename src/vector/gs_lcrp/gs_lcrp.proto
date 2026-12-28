@@ -1,0 +1,16 @@
+syntax = "proto2";
+package omnibox.metrics;
+
+message ChromeSearchboxStats {
+    optional string client_name = 2;
+    repeated SuggestionInfo available_suggestions = 6;
+    optional uint32 num_zero_prefix_suggestions_shown = 37;
+    optional bool zero_prefix_enabled = 38;
+    repeated fixed64 gws_event_id_hash = 94 [packed = false];
+}
+
+message SuggestionInfo {
+    optional int32 index = 1;
+    optional uint32 type = 2;
+    repeated uint32 subtypes = 3 [packed = false];
+}
