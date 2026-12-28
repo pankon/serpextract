@@ -1,6 +1,7 @@
 use crate::proxy::api::ProxyProvider;
 use short_uuid::short;
 
+#[derive(Clone)]
 pub struct IpLoopProxy {
     pub country: Option<String>,
     pub state: Option<String>,

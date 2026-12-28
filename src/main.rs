@@ -1,6 +1,8 @@
 pub mod atoms;
+mod engine;
 pub mod extractor;
 pub mod proxy;
+pub mod resolver;
 pub mod sandbox;
 pub mod utils;
 pub mod vector;
@@ -11,8 +13,8 @@ use crate::extractor::extract_injected_html::extract_injected_html;
 use crate::extractor::unpack::unpack;
 use crate::proxy::api::ProxyProvider;
 use crate::proxy::iploop::IpLoopProxy;
+use crate::resolver::resolve_gotos::GotoResolver;
 use crate::utils::setup_tracing::setup_tracing_with_level;
-use crate::vector::resolve_gotos::GotoResolver;
 use actix_web::{App, HttpRequest, HttpResponse, HttpServer, Responder, post, web};
 use log::{error, info};
 use serde::{Deserialize, Serialize};
@@ -51,7 +53,7 @@ async fn resolve(req: web::Json<SerpResolveInput>) -> impl Responder {
         user_id: user,
         password,
     };
-    let proxy_connection_string = iploop.connection_string();
+    let proxy_connection_string = &iploop.connection_string();
 
     let rendered = extract_injected_html(req.html.clone());
     if let Err(e) = rendered {
@@ -106,7 +108,7 @@ async fn resolve(req: web::Json<SerpResolveInput>) -> impl Responder {
 
     HttpResponse::Created().json(SerpResolveOutput {
         html: "".to_string(),
-        proxy: proxy_connection_string,
+        proxy: proxy_connection_string.clone(),
         resolved,
     })
 }

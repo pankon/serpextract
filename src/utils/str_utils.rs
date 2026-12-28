@@ -101,3 +101,7 @@ pub fn find_substr_quoted_simple_all_with_locs(
 
     None
 }
+
+pub fn quote(str: String) -> String {
+    "\"".to_string() + str.as_str() + "\""
+}
